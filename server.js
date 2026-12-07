@@ -42,13 +42,14 @@ function kstDateStr(date) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-// 매주 고정으로 자동 예약되는 정기 회의 (요일은 Date.getDay() 기준: 1=월, 3=수, 4=목).
+// 매주 고정으로 자동 예약되는 정기 회의 (요일은 Date.getDay() 기준: 1=월, 2=화, 3=수, 4=목).
 // 본인 소유가 아니라 username을 "system-recurring"으로 심어두므로, 직원들은 수정/취소
 // 버튼이 안 보이고 관리자만 필요하면 손댈 수 있다(예약 소유권 검사 로직 그대로 재사용).
 const RECURRING_MEETINGS = [
+  { weekday: 1, start: "09:00", end: "09:50", name: "영업팀 주간회의" },
   { weekday: 1, start: "09:50", end: "10:50", name: "브랜드기획팀 주간회의" },
   { weekday: 1, start: "14:00", end: "15:30", name: "제품컨셉회의" },
-  { weekday: 3, start: "09:00", end: "10:00", name: "영업팀 주간회의" },
+  { weekday: 2, start: "09:00", end: "10:00", name: "영업팀 주간회의" },
   { weekday: 3, start: "10:00", end: "11:30", name: "개발회의" },
   { weekday: 4, start: "15:30", end: "17:00", name: "간부회의" },
 ];
@@ -60,7 +61,20 @@ const RECURRING_WEEKS_AHEAD = 12;
 // 누가 먼저 잡아둔 경우) 건너뛰고, 이미 생성된 주는 중복 생성하지 않는다.
 // 위 RECURRING_MEETINGS의 시간을 바꾸면, 이미 만들어진 앞으로의 정기 회의도 새 시간으로 같이 옮긴다
 // (관리자가 그 주만 직접 고친 건 customized 표시가 붙어서 건드리지 않는다).
+// 목록에서 빠진 정기 회의(요일 삭제 등)는 이미 만들어둔 예약도 치운다 (관리자가 직접 고친 건 둔다).
+function removeDroppedRecurringMeetings() {
+  const list = db.readList("meeting-reservations");
+  const kept = list.filter((r) => {
+    if (!r.recurring || r.customized) return true;
+    const [y, m, d] = r.date.split("-").map(Number);
+    const weekday = new Date(y, m - 1, d).getDay();
+    return RECURRING_MEETINGS.some((x) => x.weekday === weekday && x.name === r.name);
+  });
+  if (kept.length !== list.length) db.writeJSON("meeting-reservations", kept);
+}
+
 function ensureRecurringMeetings() {
+  removeDroppedRecurringMeetings();
   const [ty, tm, td] = kstDateStr(new Date()).split("-").map(Number);
   for (let i = 0; i < RECURRING_WEEKS_AHEAD * 7; i++) {
     const d = new Date(ty, tm - 1, td + i);
