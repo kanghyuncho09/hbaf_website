@@ -31,7 +31,7 @@ function validLayout(text) {
       s.every((o) =>
         Number.isInteger(o.id) && (o.type === "box" || o.type === "cyl") &&
         typeof o.name === "string" && o.name.length <= 80 && color(o.c) &&
-        ["x", "y", "z", "w", "d", "h", "ang"].every((k) => num(o[k])) &&
+        ["x", "y", "z", "w", "d", "h"].every((k) => num(o[k])) && Number.isFinite(o.ang) && Math.abs(o.ang) <= 360 &&
         (!o.pack || (o.unit && ["w", "d", "h"].every((k) => num(o.unit[k])) && count(o.cols, 20) &&
           Array.isArray(o.levels) && o.levels.length >= 1 && o.levels.length <= 8 && o.levels.every((n) => count(n, 12))))
       ) &&
