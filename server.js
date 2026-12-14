@@ -231,6 +231,9 @@ db.ensureFile("cleaning-schedule", {
 const AUTH_SECRET = db.readJSON("auth-secret").secret;
 const TOKEN_MAX_AGE = 1000 * 60 * 60 * 24 * 180; // 180일
 
+// 팝업 배치 페이지 (별도 팀 비밀번호, /api 로그인 검사 대상이 아님)
+app.use("/popup", require("./popup/router")({ db, secret: AUTH_SECRET }));
+
 function signToken(payload) {
   const body = Buffer.from(JSON.stringify({ ...payload, iat: Date.now() })).toString("base64url");
   const sig = crypto.createHmac("sha256", AUTH_SECRET).update(body).digest("base64url");

@@ -1,4 +1,4 @@
-const CACHE_NAME = "hbaf-portal-v14";
+const CACHE_NAME = "hbaf-portal-v15";
 const APP_SHELL = [
   "/",
   "/css/base.css",
@@ -57,7 +57,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-  if (url.pathname.startsWith("/api/")) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/popup")) return;
 
   event.respondWith(
     fetch(request)
