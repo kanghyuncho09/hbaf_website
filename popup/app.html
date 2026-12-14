@@ -63,15 +63,25 @@ small{color:#777;font-size:11px}
   <div id="pv"><img id="pv_i"><b id="pv_n"></b><span id="pv_s"></span></div>
 </div>
 <div id="side">
+  <h2>프로젝트</h2>
+  <div class="row"><select id="projSel"></select></div>
+  <div class="row"><button id="projNew" class="on">+ 새 프로젝트</button><button id="projEdit">이름·크기 수정</button><button id="projDel" class="danger">삭제</button></div>
+  <div id="projForm" class="card" style="display:none">
+    <div class="row"><label>이름</label><input type="text" id="pj_name" maxlength="40" placeholder="예: 현대 판교점 팝업"></div>
+    <div class="row"><label>가로</label><input type="number" id="pj_w" min="1000" max="30000" step="100"> mm (동서)</div>
+    <div class="row"><label>세로</label><input type="number" id="pj_d" min="1000" max="30000" step="100"> mm (남북)</div>
+    <div class="row"><button id="pj_ok" class="on">만들기</button><button id="pj_no">닫기</button></div>
+  </div>
   <h2>집기 추가</h2>
-  <div class="row" id="cats"><button data-c="baf" class="on">바프 집기</button><button data-c="prod">바프 제품</button><button data-c="basic">기본 도형</button></div>
+  <div class="row" id="cats"><button data-c="baf" class="on">바프 집기</button><button data-c="prod">바프 제품</button><button data-c="basic">기본 도형</button><button data-c="person">사람</button></div>
   <div id="cat_baf">
     <div class="row"><input type="text" id="q" placeholder="집기 이름 검색"></div>
     <div class="list" id="bafList"></div>
     <small>클릭하면 바로 공간에 놓입니다. 규격은 엑셀의 가로·세로·높이(mm) 순서이고, <span class="est">※ 표시</span>는 엑셀에 규격이 없어 임의로 넣은 값이라 수정이 필요합니다.</small>
   </div>
   <div id="cat_prod" style="display:none"><div class="list" id="prodList"></div><small>제품 외박스 규격(가로·세로·높이 mm)입니다. 클릭하면 바로 공간에 놓입니다.</small></div>
-  <div id="cat_basic" style="display:none"><div class="row"><button id="addBox">▭ 사각 박스</button><button id="addCyl">◯ 원기둥</button></div></div>
+  <div id="cat_basic" style="display:none"><div class="row"><button id="addBox">▭ 사각 박스</button><button id="addCyl">◯ 원기둥</button><button id="addPillar">▮ 건물 기둥</button></div></div>
+  <div id="cat_person" style="display:none"><div class="row"><button id="addMan">남자 180cm</button><button id="addWoman">여자 160cm</button></div><small>크기감 비교용 모형입니다.</small></div>
 
   <h2>배치된 도형</h2>
   <div class="row"><button id="best" class="on" style="width:100%">★ 추천 배치 불러오기</button></div>
@@ -129,8 +139,16 @@ small{color:#777;font-size:11px}
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 
-const W=3.6,D=4.8,PILLAR={x:2.1,z:2.85,r:.45},SHUT=[2.7,3.3];
-const KEY='hbaf-incheon-blocks-v3',FKEY='hbaf-incheon-flows-v3';
+const getJSON=async url=>{const r=await fetch(url,{cache:'no-store'});if(r.status===401){location.reload();await new Promise(()=>{})}if(!r.ok)throw new Error(r.status);return r.json()};
+let projects;
+try{projects=await getJSON('/popup/api/projects')}catch(e){document.getElementById('hint').textContent='서버에 연결하지 못했습니다. 새로고침 해주세요.';throw e}
+const P=projects.find(p=>p.id===Number(new URLSearchParams(location.search).get('p')))||projects[0];
+const IC=P.template==='incheon'; // 인천점만 기둥·방화셔터·추천 배치가 있다
+const W=P.w/1000,D=P.d/1000,PILLAR=IC?{x:2.1,z:2.85,r:.45}:{x:99,z:99,r:0},SHUT=IC?[2.7,3.3]:[99,99];
+const SCALE=Math.max(1,Math.max(W,D)/4.8),mm=v=>Math.round(v*1000).toLocaleString('ko-KR')+' mm';
+const KSUF=P.id===1?'':':'+P.id;
+const KEY='hbaf-incheon-blocks-v3'+KSUF,FKEY='hbaf-incheon-flows-v3'+KSUF;
+document.title=P.name+' · 팝업 배치';
 const $=id=>document.getElementById(id);
 const stage=$('stage');
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
@@ -138,12 +156,12 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 stage.prepend(renderer.domElement);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xf4f1ea);
-const camera=new THREE.PerspectiveCamera(38,1,.1,100);
+const camera=new THREE.PerspectiveCamera(38,1,.1,600);
 const controls=new OrbitControls(camera,renderer.domElement);
 controls.enableDamping=true;controls.maxPolarAngle=Math.PI/2-.02;
 scene.add(new THREE.HemisphereLight(0xffffff,0xd9d2c0,1.0));
-const sun=new THREE.DirectionalLight(0xffffff,1.5);sun.position.set(5,9,-4);sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:1,far:30});scene.add(sun);
+const sun=new THREE.DirectionalLight(0xffffff,1.5);sun.position.set(5,9,-4).multiplyScalar(SCALE);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-8*SCALE,right:8*SCALE,top:8*SCALE,bottom:-8*SCALE,near:1,far:30*SCALE});scene.add(sun);
 const root=new THREE.Group();root.position.set(-W/2,0,-D/2);scene.add(root);
 const cache={};
 const M=(c,o={})=>{const k=c+JSON.stringify(o);return cache[k]||(cache[k]=new THREE.MeshStandardMaterial({color:c,roughness:.7,metalness:.02,...o}))};
@@ -157,10 +175,10 @@ const grid=new THREE.GridHelper(40,Math.round(40/.6),0xc9c2b0,0xd3ccb9);grid.pos
 fixedBox(W,.02,D,W/2,0,D/2,M(0xfff1b8),false);
 [[W,.025,.1,W/2,.05],[W,.025,.1,W/2,D-.05],[.1,.025,D,.05,D/2],[.1,.025,D,W-.05,D/2]].forEach(([w,h,d,x,z])=>fixedBox(w,h,d,x,0,z,M(YEL),false));
 const band=new THREE.Mesh(new THREE.PlaneGeometry(W+1.2,SHUT[1]-SHUT[0]),new THREE.MeshBasicMaterial({color:0xe8412c,transparent:true,opacity:.22}));
-band.rotation.x=-Math.PI/2;band.position.set(W/2,.035,(SHUT[0]+SHUT[1])/2);root.add(band);
-fixedBox(W+1.2,.02,.03,W/2,.03,3.0,M(0xe8412c),false);
-const pillar=new THREE.Mesh(new THREE.CylinderGeometry(PILLAR.r,PILLAR.r,2.4,40),M(0xe6e2da));pillar.position.set(PILLAR.x,1.2,PILLAR.z);pillar.castShadow=true;root.add(pillar);
-const nb=fixedBox(W,2.0,4.8,W/2,0,-1.5-2.4,new THREE.MeshStandardMaterial({color:0x4472c4,transparent:true,opacity:.14}),false);
+band.rotation.x=-Math.PI/2;band.position.set(W/2,.035,(SHUT[0]+SHUT[1])/2);if(IC)root.add(band);
+if(IC)fixedBox(W+1.2,.02,.03,W/2,.03,3.0,M(0xe8412c),false);
+const pillar=new THREE.Mesh(new THREE.CylinderGeometry(PILLAR.r,PILLAR.r,2.4,40),M(0xe6e2da));pillar.position.set(PILLAR.x,1.2,PILLAR.z);pillar.castShadow=true;if(IC)root.add(pillar);
+const nb=fixedBox(W,2.0,4.8,W/2,0,-1.5-2.4,new THREE.MeshStandardMaterial({color:0x4472c4,transparent:true,opacity:.14}),false);nb.visible=IC;
 function dline(a,b){const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a[0],.05,a[1]),new THREE.Vector3(b[0],.05,b[1])]),new THREE.LineBasicMaterial({color:0xe8412c}));root.add(l)}
 dline([0,-.3],[W,-.3]);dline([0,-.4],[0,-.2]);dline([W,-.4],[W,-.2]);dline([-.3,0],[-.3,D]);dline([-.4,0],[-.2,0]);dline([-.4,D],[-.2,D]);
 
@@ -219,7 +237,7 @@ function renderProd(){const q=$('q').value.trim();const L=$('prodList');L.innerH
   d.innerHTML='<span class="nm">'+esc(c[0])+'</span><span class="sz">'+c[1]+' × '+c[2]+' × '+c[3]+' mm</span>';
   d.onclick=()=>addShape({type:'box',name:c[0],w:c[1]/1000,d:c[2]/1000,h:c[3]/1000,c:c[4]});L.appendChild(d)})}
 $('q').addEventListener('input',()=>{renderCat();renderProd()});
-document.querySelectorAll('#cats button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#cats button').forEach(x=>x.classList.toggle('on',x===b));$('cat_baf').style.display=b.dataset.c==='baf'?'':'none';$('cat_prod').style.display=b.dataset.c==='prod'?'':'none';$('q').parentElement.style.display=(b.dataset.c==='basic')?'none':'';$('cat_basic').style.display=b.dataset.c==='basic'?'':'none'});
+document.querySelectorAll('#cats button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#cats button').forEach(x=>x.classList.toggle('on',x===b));$('cat_baf').style.display=b.dataset.c==='baf'?'':'none';$('cat_prod').style.display=b.dataset.c==='prod'?'':'none';$('q').parentElement.style.display=(b.dataset.c==='baf'||b.dataset.c==='prod')?'':'none';$('cat_person').style.display=b.dataset.c==='person'?'':'none';$('cat_basic').style.display=b.dataset.c==='basic'?'':'none'});
 
 /* ---- 상태 ---- */
 const r2=v=>Math.round(v*1000)/1000;
@@ -227,7 +245,7 @@ let shapes=[],flows=[],uid=1,fuid=1,sel=null,selFlow=null,drawMode=false,showFlo
 const objs=new Map(),flowObjs=new Map(),slab=new Map();
 const FCOL=[['진입(빨강)','#e8412c'],['순환(초록)','#2b9348'],['파랑','#2d6cdf'],['검정','#333333']];
 FCOL.forEach(([n,c])=>{[$('newFlowC'),$('f_c')].forEach(s=>{const o=document.createElement('option');o.value=c;o.textContent=n;s.appendChild(o)})});
-function defFlows(){return [
+function defFlows(){return !IC?[]:[
  {c:'#e8412c',pts:[[6.2,-3.8],[5.2,-2.2],[4.6,-.6],[4.6,.9]]},
  {c:'#2b9348',pts:[[4.6,.9],[4.8,3.0],[4.6,5.4],[2.4,6.0],[-1.0,5.8]]},
  {c:'#2b9348',pts:[[-1.0,5.8],[-1.1,2.4],[-1.0,.2],[1.6,-.9],[3.8,-.9]]}].map(f=>({id:fuid++,...f}))}
@@ -237,9 +255,9 @@ let fl0=null;try{fl0=JSON.parse(localStorage.getItem(FKEY))}catch(e){}
 if(Array.isArray(fl0)){flows=fl0;fuid=Math.max(0,...fl0.map(f=>f.id))+1}else flows=defFlows();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(shapes));localStorage.setItem(FKEY,JSON.stringify(flows))}catch(e){}updateSaveBar()};
 const snapshot=()=>JSON.stringify({s:shapes,f:flows});
-const SKEY='hbaf-incheon-saved-v1';let savedSnap=null;
+const SKEY='hbaf-incheon-saved-v1'+KSUF;let savedSnap=null;
 const updateSaveBar=()=>{if(savedSnap!=null)$('savebar').style.display=snapshot()!==savedSnap?'flex':'none'};
-const API='/popup/api/layout';let version=0,saving=false;
+const API='/popup/api/projects/'+P.id;let version=0,saving=false;
 const status=t=>{$('cloud').textContent=t};
 const clean=json=>{const o=JSON.parse(json);o.s.forEach(f=>{if(f.img!=='/popup/popcorn.svg')f.img=null});return JSON.stringify(o)};
 function rememberSaved(json){savedSnap=json;try{localStorage.setItem(SKEY,json)}catch(e){}updateSaveBar()}
@@ -251,7 +269,7 @@ async function commit(){if(saving)return;saving=true;const json=snapshot();
   if(!r.ok)throw 0;version=o.version;rememberSaved(json);toast('저장했습니다 · 팀원에게도 보입니다');status('☁ 저장됨 · 팀원 화면에도 반영됩니다')}
  catch(e){toast('저장하지 못했습니다. 다시 눌러 주세요');status('⚠ 서버에 저장하지 못했습니다')}finally{saving=false}}
 async function pull(){if(saving||drag||hd||fpd||drawMode||document.activeElement===$('p_name'))return;
- try{const r=await fetch(API,{cache:'no-store'});if(r.status===401){location.reload();return}if(!r.ok)throw 0;const o=await r.json();
+ try{const r=await fetch(API,{cache:'no-store'});if(r.status===401){location.reload();return}if(r.status===404){status('⚠ 삭제된 프로젝트입니다. 다른 프로젝트를 선택하세요');return}if(!r.ok)throw 0;const o=await r.json();
   if(!o.json){status('☁ 연결됨 · 아직 저장된 배치가 없습니다');return}
   if(o.version===version){return}
   const first=version===0,json=clean(o.json),unsaved=snapshot()!==savedSnap;version=o.version;status('☁ 연결됨 · 최신 배치');
@@ -312,8 +330,22 @@ function buildPack(f){
  const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
  g.add(new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:0,transparent:true,opacity:.3})));
  g.position.set(f.x,f.y,f.z);g.rotation.y=rad(f);return g}
+function buildPerson(f){
+ const g=new THREE.Group();g.userData.id=f.id;const body=new THREE.Group(),skin=M(0xf1c9a5),cloth=M(hexOf(f.c)),dark=M(0x39404d),man=f.kind==='m';
+ const add=(geo,mat,x,y,z=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;body.add(m);return m};
+ // 키 1m 기준으로 만든 뒤 실제 키만큼 늘린다
+ [-1,1].forEach(k=>add(new THREE.CylinderGeometry(.032,.027,.47,12),man?dark:skin,k*.045,.235));
+ if(man)add(new THREE.CylinderGeometry(.105,.08,.34,18),cloth,0,.64);
+ else{add(new THREE.CylinderGeometry(.07,.135,.22,18),cloth,0,.52);add(new THREE.CylinderGeometry(.09,.07,.19,18),cloth,0,.72);add(new THREE.SphereGeometry(.082,18,14),dark,0,.915,-.014)}
+ [-1,1].forEach(k=>add(new THREE.CylinderGeometry(.022,.018,.34,10),cloth,k*.13,.63).rotation.z=k*.07);
+ add(new THREE.SphereGeometry(.07,20,16),skin,0,.915,man?0:.008);
+ if(man)add(new THREE.SphereGeometry(.073,20,10,0,Math.PI*2,0,Math.PI*.42),dark,0,.92);
+ body.scale.setScalar(f.h);g.add(body);
+ g.add(new THREE.Mesh(new THREE.BoxGeometry(f.w,f.h,f.d),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}))).children.at(-1).position.y=f.h/2;
+ g.position.set(f.x,f.y,f.z);g.rotation.y=rad(f);return g}
 function build(f){
  if(f.pack)return buildPack(f);
+ if(f.kind==='m'||f.kind==='f')return buildPerson(f);
  const g=new THREE.Group();g.userData.id=f.id;
  const geo=f.type==='cyl'?new THREE.CylinderGeometry(.5,.5,1,40):new THREE.BoxGeometry(1,1,1);
  const mat=M(hexOf(f.c));
@@ -364,11 +396,14 @@ function selectShape(id,group=false){sel=id;grp=group;selFlow=null;refresh()}
 function selectFlow(id){sel=null;selFlow=id;refresh()}
 function freeSpot(o){const c=[];for(let x=-1;x<=W+1.6;x+=.1)for(let z=-1;z<=D+1;z+=.1)c.push([r2(x),r2(z)]);
  const out=([x,z])=>(x<o.w/2||x>W-o.w/2||z<o.d/2||z>D-o.d/2||(z>SHUT[0]-o.d/2&&z<SHUT[1]+o.d/2)||Math.hypot(x-PILLAR.x,z-PILLAR.z)<PILLAR.r+Math.min(o.w,o.d)/2)?1:0;
- c.sort((p,q)=>out(p)-out(q)||Math.hypot(p[0]-W/2,p[1]-1.4)-Math.hypot(q[0]-W/2,q[1]-1.4));
- return c.find(([x,z])=>!colliders({id:-1,type:o.type,x,z,y:0,ang:0,w:o.w,d:o.d,h:o.h}).length)||[W/2,1.4]}
+ c.sort((p,q)=>out(p)-out(q)||Math.hypot(p[0]-W/2,p[1]-Math.min(1.4,D/2))-Math.hypot(q[0]-W/2,q[1]-Math.min(1.4,D/2)));
+ return c.find(([x,z])=>!colliders({id:-1,type:o.type,x,z,y:0,ang:0,w:o.w,d:o.d,h:o.h}).length)||[W/2,D/2]}
 function addShape(o){pushUndo();const[x,z]=freeSpot(o);
- const n={id:uid++,type:o.type,name:o.name,x:r2(x),z:r2(z),y:0,ang:0,w:o.w,d:o.d,h:o.h,c:o.c,img:o.img||null};shapes.push(n);rebuild(n);selectShape(n.id)}
+ const n={id:uid++,type:o.type,name:o.name,x:r2(x),z:r2(z),y:0,ang:0,w:o.w,d:o.d,h:o.h,c:o.c,img:o.img||null};if(o.kind)n.kind=o.kind;shapes.push(n);rebuild(n);selectShape(n.id)}
 $('addBox').onclick=()=>addShape({type:'box',name:'박스 '+uid,w:.6,d:.6,h:.6,c:['#ffc400','#e8412c','#2d8fd5','#9ccc3a'][shapes.length%4]});
+$('addPillar').onclick=()=>addShape({type:'cyl',name:'건물 기둥',w:.9,d:.9,h:2.4,c:'#e6e2da'});
+$('addMan').onclick=()=>addShape({type:'cyl',kind:'m',name:'남자 180cm',w:.45,d:.45,h:1.8,c:'#2d6cdf'});
+$('addWoman').onclick=()=>addShape({type:'cyl',kind:'f',name:'여자 160cm',w:.4,d:.4,h:1.6,c:'#e85a8a'});
 $('addCyl').onclick=()=>addShape({type:'cyl',name:'원기둥 '+uid,w:.6,d:.6,h:.6,c:'#2d8fd5'});
 function apply(fn){const f=shapes.find(x=>x.id===sel);if(!f)return;pushUndo();const old=JSON.stringify(f),before=colliders(f);fn(f);
  if(!okSince(f,before)){const o=JSON.parse(old);Object.keys(f).forEach(k=>delete f[k]);Object.assign(f,o);undoStack.pop();toast(BLOCKED)}
@@ -420,7 +455,7 @@ $('imp').onclick=()=>{try{let o=JSON.parse($('io').value);if(Array.isArray(o))o=
  const okS=f=>f&&(f.type==='box'||f.type==='cyl')&&['x','z','y','w','d','h'].every(k=>isFinite(f[k]));
  if(!Array.isArray(o.shapes)||!o.shapes.every(okS)||!Array.isArray(o.flows))throw 0;
  const fo=o.flows.map((f,i)=>({id:i+1,c:/^#[0-9a-f]{6}$/i.test(f.c)?f.c:'#2b9348',pts:(f.pts||[]).map(p=>[+p[0],+p[1]]).filter(p=>isFinite(p[0])&&isFinite(p[1]))}));
- pushUndo();shapes=o.shapes.map((f,i)=>({id:i+1,type:f.type,name:String(f.name||'도형'),x:+f.x,z:+f.z,y:+f.y,ang:f.ang!=null?+f.ang:(+f.rot||0)*90,w:+f.w,d:+f.d,h:+f.h,c:/^#[0-9a-f]{6}$/i.test(f.c)?f.c:'#ffc400',img:/popcorn\.svg$/.test(f.img||'')?'/popup/popcorn.svg':null,pack:!!f.pack&&f.unit&&Array.isArray(f.levels),unit:f.unit&&isFinite(f.unit.w)?{w:+f.unit.w,d:+f.unit.d,h:+f.unit.h}:undefined,cols:f.cols|0||1,levels:Array.isArray(f.levels)?f.levels.map(n=>n|0||1):undefined}));
+ pushUndo();shapes=o.shapes.map((f,i)=>({kind:f.kind==='m'||f.kind==='f'?f.kind:undefined,id:i+1,type:f.type,name:String(f.name||'도형'),x:+f.x,z:+f.z,y:+f.y,ang:f.ang!=null?+f.ang:(+f.rot||0)*90,w:+f.w,d:+f.d,h:+f.h,c:/^#[0-9a-f]{6}$/i.test(f.c)?f.c:'#ffc400',img:/popcorn\.svg$/.test(f.img||'')?'/popup/popcorn.svg':null,pack:!!f.pack&&f.unit&&Array.isArray(f.levels),unit:f.unit&&isFinite(f.unit.w)?{w:+f.unit.w,d:+f.unit.d,h:+f.unit.h}:undefined,cols:f.cols|0||1,levels:Array.isArray(f.levels)?f.levels.map(n=>n|0||1):undefined}));
  shapes.forEach(f=>{if(f.pack)applyPack(f)});
  flows=fo;uid=shapes.length+1;fuid=flows.length+1;sel=null;selFlow=null;rebuildAll();refresh()}catch(e){alert('불러올 수 없는 내용입니다. 내보내기로 만든 내용을 그대로 붙여넣어 주세요.')}};
 
@@ -560,21 +595,34 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.code==='KeyS'){e.pre
 /* ---- 보기/라벨 ---- */
 const bar=$('bar');
 const views={'조감(3D)':[[8.5,6.8,-9.5],[0,.7,0]],'평면':[[0,13,.001],[0,0,0]],'북면':[[0,1.5,-9],[0,.9,0]],'동면':[[9,1.5,0],[0,.9,0]],'서면':[[-9,1.5,0],[0,.9,0]],'남면':[[0,1.5,9],[0,.9,0]],'남서에서':[[-8.5,6.2,9],[0,.7,0]]};
-function setView(n){const[p,t]=views[n];camera.position.set(...p);controls.target.set(...t);controls.update();bar.querySelectorAll('button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===n))}
+function setView(n){const[p,t]=views[n];camera.position.set(...p.map(v=>v*SCALE));controls.target.set(...t);controls.update();bar.querySelectorAll('button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===n))}
 Object.keys(views).forEach(n=>{const b=document.createElement('button');b.textContent=n;b.dataset.v=n;b.onclick=()=>setView(n);bar.appendChild(b)});
 let showL=true;
 function tog(name,fn,on=true){const b=document.createElement('button');b.textContent=name;if(on)b.classList.add('on');b.onclick=()=>{on=!on;b.classList.toggle('on',on);fn(on)};bar.appendChild(b)}
-tog('라벨',v=>showL=v);tog('동선',v=>{showFlow=v;flowObjs.forEach(g=>g.visible=v)});tog('인접구역',v=>nb.visible=v);
-const SL=[{t:'기둥',p:[2.1,2.6,2.85],c:'warn'},{t:'방화셔터 구간(고정물 금지)',p:[-.2,.5,3.0],c:'warn'},{t:'3,600 mm',p:[W/2,.3,-.3],c:'dim'},{t:'4,800 mm',p:[-.3,.3,D/2],c:'dim'},{t:'E/S에서 진입',p:[6.2,.5,-3.8],c:'dim'},{t:'인접 구역(도면 파란 블록·확인 필요)',p:[W/2,2.0,-3.9],c:'warn'}];
+tog('라벨',v=>showL=v);tog('동선',v=>{showFlow=v;flowObjs.forEach(g=>g.visible=v)});if(IC)tog('인접구역',v=>nb.visible=v);
+const SL=[{t:mm(W),p:[W/2,.3,-.3],c:'dim'},{t:mm(D),p:[-.3,.3,D/2],c:'dim'},...(IC?[{t:'기둥',p:[2.1,2.6,2.85],c:'warn'},{t:'방화셔터 구간(고정물 금지)',p:[-.2,.5,3.0],c:'warn'},{t:'E/S에서 진입',p:[6.2,.5,-3.8],c:'dim'},{t:'인접 구역(도면 파란 블록·확인 필요)',p:[W/2,2.0,-3.9],c:'warn'}]:[])];
 const lbls=SL.map(l=>{const d=document.createElement('div');d.className='lbl '+l.c;d.textContent=l.t;stage.appendChild(d);return{d,v:new THREE.Vector3(...l.p).add(root.position)}});
 
 /* ---- 루프 ---- */
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.zoom=Math.min(1,w/h/1.1);camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
-try{if(localStorage.getItem(KEY)==null){shapes=bestLayout();uid=shapes.length+1}savedSnap=localStorage.getItem(SKEY)}catch(e){}
+try{if(IC&&localStorage.getItem(KEY)==null){shapes=bestLayout();uid=shapes.length+1}savedSnap=localStorage.getItem(SKEY)}catch(e){}
 if(savedSnap==null){savedSnap=snapshot();try{localStorage.setItem(SKEY,savedSnap)}catch(e){}}
 renderCat();renderProd();rebuildAll();refresh();setView('조감(3D)');
 const tmp=new THREE.Vector3();initCloud();
+if(!IC)$('best').parentElement.style.display='none';
+projects.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name+' ('+p.w.toLocaleString('ko-KR')+' × '+p.d.toLocaleString('ko-KR')+')';$('projSel').appendChild(o)});$('projSel').value=P.id;
+const go=id=>{location.href='/popup?p='+id};
+$('projSel').onchange=e=>go(e.target.value);
+let editing=false;
+const openForm=edit=>{editing=edit;$('projForm').style.display='';$('pj_name').value=edit?P.name:'';$('pj_w').value=edit?P.w:3000;$('pj_d').value=edit?P.d:3000;$('pj_ok').textContent=edit?'수정':'만들기';
+ $('pj_w').disabled=$('pj_d').disabled=edit&&IC;$('pj_name').focus()};
+$('projNew').onclick=()=>openForm(false);$('projEdit').onclick=()=>openForm(true);$('pj_no').onclick=()=>$('projForm').style.display='none';
+async function send(url,method,body){const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});if(r.status===401){location.reload();return null}
+ const o=await r.json().catch(()=>({}));if(!r.ok){toast(o.error||'처리하지 못했습니다');return null}return o}
+$('pj_ok').onclick=async()=>{const body={name:$('pj_name').value,w:Number($('pj_w').value),d:Number($('pj_d').value)};
+ const o=await send(editing?API:'/popup/api/projects',editing?'PATCH':'POST',body);if(o)go(o.id)};
+$('projDel').onclick=async()=>{if(!confirm('"'+P.name+'" 프로젝트를 삭제할까요? 팀원 목록에서도 사라집니다.'))return;if(await send(API,'DELETE'))location.href='/popup'};
 const selBox=new THREE.Box3Helper(new THREE.Box3(),0xe8412c);scene.add(selBox);
 (function loop(){requestAnimationFrame(loop);controls.update();
  const o=sel!=null&&objs.get(sel);if(o){selBox.visible=true;selBox.box.setFromObject(o);if(grp)picked().forEach(m=>{const mo=objs.get(m.id);if(mo)selBox.box.union(new THREE.Box3().setFromObject(mo))})}else selBox.visible=false;

@@ -47,7 +47,21 @@ module.exports = function popupRouter({ db, secret }) {
   const PASSWORD = process.env.POPUP_PASSWORD || "hbaf";
   const token = crypto.createHmac("sha256", secret).update(`popup:${PASSWORD}`).digest("base64url");
   const fails = new Map();
-  db.ensureFile("popup-layout", { version: 0, json: null });
+  // 프로젝트 목록. 처음 한 번은 예전 단일 배치(popup-layout)를 1번 프로젝트로 옮긴다.
+  if (!db.fileExists("popup-projects")) {
+    const old = db.fileExists("popup-layout") ? db.readJSON("popup-layout") : { version: 0, json: null };
+    db.writeJSON("popup-projects", [{ id: 1, name: "인천점 팝업", w: 3600, d: 4800, template: "incheon", ...old }]);
+  }
+  const list = () => db.readJSON("popup-projects");
+  const meta = ({ json, ...rest }) => rest;
+  const cleanInfo = (body) => {
+    const name = String((body && body.name) || "").trim().slice(0, 40);
+    const w = Math.round(Number(body && body.w));
+    const d = Math.round(Number(body && body.d));
+    const size = (v) => Number.isFinite(v) && v >= 1000 && v <= 30000;
+    return name && size(w) && size(d) ? { name, w, d } : null;
+  };
+  const BAD_INFO = { error: "이름과 크기(1,000~30,000mm)를 확인해주세요." };
 
   const router = express.Router();
   const unlocked = (req) => (req.headers.cookie || "").split(";").some((c) => c.trim() === `${COOKIE}=${token}`);
@@ -80,16 +94,59 @@ module.exports = function popupRouter({ db, secret }) {
   });
 
   router.get("/popcorn.svg", guard, (req, res) => res.sendFile(path.join(__dirname, "popcorn.svg")));
-  router.get("/api/layout", guard, (req, res) => res.json(db.readJSON("popup-layout")));
+  router.get("/api/projects", guard, (req, res) => res.json(list().filter((p) => !p.deleted).map(meta)));
 
-  router.put("/api/layout", guard, (req, res) => {
+  router.post("/api/projects", guard, (req, res) => {
+    const info = cleanInfo(req.body);
+    const all = list();
+    if (!info || all.length >= 200) return res.status(400).json(BAD_INFO);
+    const project = { id: all.reduce((m, p) => Math.max(m, p.id), 0) + 1, ...info, template: null, version: 0, json: null };
+    db.writeJSON("popup-projects", [...all, project]);
+    res.status(201).json(meta(project));
+  });
+
+  // /api/layout 은 배포 전에 열어둔 화면이 쓰는 옛 주소 (1번 프로젝트)
+  const paths = ["/api/projects/:id", "/api/layout"];
+  const find = (all, req) => all.find((p) => p.id === Number(req.params.id || 1) && !p.deleted);
+  const GONE = { error: "없는 프로젝트입니다." };
+
+  router.get(paths, guard, (req, res) => {
+    const p = find(list(), req);
+    return p ? res.json(p) : res.status(404).json(GONE);
+  });
+
+  router.put(paths, guard, (req, res) => {
     const { baseVersion, json } = req.body || {};
-    const current = db.readJSON("popup-layout");
-    if (baseVersion !== current.version) return res.status(409).json(current);
+    const all = list();
+    const p = find(all, req);
+    if (!p) return res.status(404).json(GONE);
+    if (baseVersion !== p.version) return res.status(409).json(p);
     if (!validLayout(json)) return res.status(400).json({ error: "저장할 수 없는 내용입니다." });
-    const next = { version: current.version + 1, json, savedAt: new Date().toISOString() };
-    db.writeJSON("popup-layout", next);
-    res.json({ version: next.version });
+    Object.assign(p, { version: p.version + 1, json, savedAt: new Date().toISOString() });
+    db.writeJSON("popup-projects", all);
+    res.json({ version: p.version });
+  });
+
+  router.patch("/api/projects/:id", guard, (req, res) => {
+    const info = cleanInfo(req.body);
+    const all = list();
+    const p = find(all, req);
+    if (!p) return res.status(404).json(GONE);
+    if (!info) return res.status(400).json(BAD_INFO);
+    Object.assign(p, info);
+    db.writeJSON("popup-projects", all);
+    res.json(meta(p));
+  });
+
+  // 삭제는 목록에서 숨기기만 한다 (실수로 지워도 데이터는 남는다)
+  router.delete("/api/projects/:id", guard, (req, res) => {
+    const all = list();
+    const p = find(all, req);
+    if (!p) return res.status(404).json(GONE);
+    if (all.filter((x) => !x.deleted).length <= 1) return res.status(400).json({ error: "마지막 프로젝트는 삭제할 수 없습니다." });
+    p.deleted = true;
+    db.writeJSON("popup-projects", all);
+    res.json({ ok: true });
   });
 
   return router;
