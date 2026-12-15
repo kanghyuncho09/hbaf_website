@@ -86,7 +86,8 @@ small{color:#777;font-size:11px}
     <label>전면 방향 <select id="pr_front"><option value="N">북쪽</option><option value="S">남쪽</option><option value="E">동쪽</option><option value="W">서쪽</option></select></label>
     <label><input type="checkbox" id="pr_3d" checked> 3D 공중샷</label>
     <label>공중샷 각도 <select id="pr_angle"><option value="now">지금 화면 각도</option><option value="iso">비스듬히</option><option value="top">바로 위</option></select></label>
-    <label><input type="checkbox" id="pr_label" checked> 이름표</label>
+    <label>공중샷 이름 <select id="pr_aname"><option value="">숨기기</option><option value="s">작게</option></select></label>
+    <label><input type="checkbox" id="pr_label" checked> 도면 이름표</label>
     <label><input type="checkbox" id="pr_plan"> 평면도</label>
     <label><input type="checkbox" id="pr_list" checked> 품목표</label>
     <button id="pr_go" class="on">🖨 인쇄 / PDF 저장</button><button id="pr_close">닫기</button>
@@ -696,7 +697,7 @@ function drawView(side,labels,k){ // k: 4면 인쇄처럼 작게 찍힐 때 글�
  return cv.toDataURL('image/png')}
 
 // 3D 공중샷: 도형·동선·안내 문구가 모두 들어오도록 카메라를 알아서 뒤로 뺀다
-function drawAerial(labels,aspect,near){ // near: 매장 구역만 크게
+function drawAerial(aspect,near){ const labels=$('pr_aname').value==='s'; // 기본은 이름 없이: 진열이 가려지지 않게 // near: 매장 구역만 크게
  const cw=2400,ch=Math.round(cw/aspect),cam=new THREE.PerspectiveCamera(38,aspect,.1,2000);
  const angle=$('pr_angle').value,front=DIR[$('pr_front').value];
  const back=angle==='now'?camera.position.clone().sub(controls.target).normalize()
@@ -730,8 +731,8 @@ function drawAerial(labels,aspect,near){ // near: 매장 구역만 크게
  shapes.forEach(f=>{if(done.has(f.id))return;const m=cluster(f),box=new THREE.Box3();m.forEach(q=>{done.add(q.id);box.expandByObject(objs.get(q.id))});
   const top=box.getCenter(new THREE.Vector3());if(near&&!zone.containsPoint(top))return;top.y=box.max.y;tags.push({t:f.name,at:px(top),bg:'#111',fg:'#ffd21f'})});
  (near?[]:lbls).forEach(l=>{const dim=l.d.classList.contains('dim');tags.push({t:l.d.textContent,at:px(l.v),bg:dim?'#e8412c':'#fff',fg:dim?'#fff':'#c0281a'})});
- g.font='bold 25px "Malgun Gothic",sans-serif';g.textAlign='center';g.textBaseline='middle';const placed=[],h=36;
- tags.sort((a,b)=>b.at[1]-a.at[1]).forEach(t=>{const w=g.measureText(t.t).width+18,x=Math.min(cw-w/2-4,Math.max(w/2+4,t.at[0]));let y=t.at[1]-h/2,hit;
+ g.font='17px "Malgun Gothic",sans-serif';g.textAlign='center';g.textBaseline='middle';const placed=[],h=22;
+ tags.sort((a,b)=>b.at[1]-a.at[1]).forEach(t=>{const w=g.measureText(t.t).width+8,x=Math.min(cw-w/2-4,Math.max(w/2+4,t.at[0]));let y=t.at[1]-h/2,hit;
   while((hit=placed.find(q=>Math.abs(q.x-x)<(q.w+w)/2+4&&Math.abs(q.y-y)<h+3)))y=hit.y-h-4;
   placed.push({...t,x,y:Math.max(h/2,y),w})});
  g.lineWidth=2;g.strokeStyle='#333';placed.forEach(p=>{if(p.at[1]-p.y>h){g.beginPath();g.moveTo(p.x,p.y+h/2);g.lineTo(p.at[0],p.at[1]);g.stroke()}});
@@ -747,7 +748,7 @@ function buildPages(){
  const d=new Date(),today=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
  const head=title=>'<table class="tblock"><tr><th>프로젝트</th><td>'+esc(P.name)+'</td><th>도면</th><td>'+esc(title)+'</td><th>공간</th><td>'+mm(W)+' × '+mm(D)+'</td><th>출력일</th><td>'+today+'</td></tr></table>';
  const sheets=[],view=v=>'<div class="view"><b>'+v.n+'</b><img src="'+v.src+'" alt=""></div>';
- const aerial=$('pr_3d').checked?[['3D 공중샷 (전체 · 동선 포함)',false],['3D 공중샷 (매장 확대)',true]].map(([n,near])=>({n,src:drawAerial(labels,(pw-24)/(ph-42),near)})):[];
+ const aerial=$('pr_3d').checked?[['3D 공중샷 (전체 · 동선 포함)',false],['3D 공중샷 (매장 확대)',true]].map(([n,near])=>({n,src:drawAerial((pw-24)/(ph-42),near)})):[];
  const groups=[];aerial.forEach(v=>groups.push([v]));if(per===4){groups.push(views.slice(0,4));views.slice(4).forEach(v=>groups.push([v]))}else views.forEach(v=>groups.push([v]));
  groups.forEach(grp=>{const cols=grp.length===4&&ori==='landscape'?2:1,rows=Math.ceil(grp.length/cols);
   sheets.push(head(grp.length>1?'4면도':grp[0].n.split(' (')[0])+'<div class="views" style="grid-template-columns:repeat('+cols+',minmax(0,1fr));grid-template-rows:repeat('+rows+',minmax(0,1fr))">'+grp.map(view).join('')+'</div>')});
@@ -760,7 +761,7 @@ function buildPages(){
 
 const openPrint=()=>{if(drawMode)endDraw();$('printview').style.display='block';buildPages()};
 const closePrint=()=>{$('printview').style.display='none';$('pages').innerHTML=''};
-['pr_3d','pr_angle','pr_paper','pr_ori','pr_per','pr_front','pr_label','pr_plan','pr_list'].forEach(id=>$(id).onchange=buildPages);
+['pr_3d','pr_angle','pr_aname','pr_paper','pr_ori','pr_per','pr_front','pr_label','pr_plan','pr_list'].forEach(id=>$(id).onchange=buildPages);
 $('pr_go').onclick=()=>window.print();$('pr_close').onclick=closePrint;
 {const b=document.createElement('button');b.textContent='🖨 인쇄';b.id='printBtn';b.onclick=openPrint;bar.appendChild(b)}
 // 미리보기가 열려 있을 때는 화면 단축키(삭제·방향키)가 도면에 적용되지 않게 막는다
