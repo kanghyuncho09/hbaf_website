@@ -52,9 +52,46 @@ textarea{width:100%;height:70px;font:11px monospace;border:1px solid #d9d2bf;bor
 small{color:#777;font-size:11px}
 .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
 @media(max-width:820px){#hint{display:none}body{flex-direction:column;overflow:auto;height:auto}#stage{height:68vh;flex:none}#side{width:100%}}
+#printview{position:fixed;inset:0;z-index:100;background:#8a8a8a;overflow:auto;display:none}
+#ptool{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #ccc;padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:13px}
+#ptool label{display:flex;gap:4px;align-items:center}
+.sheet{background:#fff;margin:14px auto;padding:4mm;display:flex;flex-direction:column;gap:3mm;box-shadow:0 4px 16px rgba(0,0,0,.3);overflow:hidden}
+.sheet table{border-collapse:collapse;width:100%;font-size:11px}
+.sheet th,.sheet td{border:1px solid #333;padding:3px 7px;text-align:left}
+.sheet th{background:#ffe680}
+.tblock th{width:70px}
+.views{flex:1;min-height:0;display:grid;gap:3mm}
+.view{display:flex;flex-direction:column;min-height:0;border:1px solid #333}
+.view b{font-size:12px;padding:3px 8px;border-bottom:1px solid #333;background:#f3f3f3}
+.view img{flex:1;min-height:0;width:100%;object-fit:contain}
+@media print{
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body{display:block;height:auto;overflow:visible;background:#fff}
+ body>*:not(#printview){display:none!important}
+ #printview{position:static;overflow:visible;background:#fff}
+ #ptool{display:none}
+ #pages{zoom:1!important}
+ .sheet{margin:0 auto;box-shadow:none;break-after:page}
+ .sheet:last-child{break-after:auto}
+}
 </style>
 </head>
 <body>
+<div id="printview">
+  <div id="ptool">
+    <b>인쇄 미리보기</b>
+    <label>용지 <select id="pr_paper"><option value="A4">A4</option><option value="A3">A3</option></select></label>
+    <label>방향 <select id="pr_ori"><option value="landscape">가로</option><option value="portrait">세로</option></select></label>
+    <label>한 장에 <select id="pr_per"><option value="1">1면</option><option value="4">4면</option></select></label>
+    <label>전면 방향 <select id="pr_front"><option value="N">북쪽</option><option value="S">남쪽</option><option value="E">동쪽</option><option value="W">서쪽</option></select></label>
+    <label><input type="checkbox" id="pr_label" checked> 이름표</label>
+    <label><input type="checkbox" id="pr_plan"> 평면도</label>
+    <label><input type="checkbox" id="pr_list" checked> 품목표</label>
+    <button id="pr_go" class="on">🖨 인쇄 / PDF 저장</button><button id="pr_close">닫기</button>
+  </div>
+  <div id="pages"></div>
+</div>
+<style id="pagestyle"></style>
 <div id="stage">
   <div id="bar"></div>
   <div id="hint"></div>
@@ -176,7 +213,7 @@ fixedBox(W,.02,D,W/2,0,D/2,M(0xfff1b8),false);
 [[W,.025,.1,W/2,.05],[W,.025,.1,W/2,D-.05],[.1,.025,D,.05,D/2],[.1,.025,D,W-.05,D/2]].forEach(([w,h,d,x,z])=>fixedBox(w,h,d,x,0,z,M(YEL),false));
 const band=new THREE.Mesh(new THREE.PlaneGeometry(W+1.2,SHUT[1]-SHUT[0]),new THREE.MeshBasicMaterial({color:0xe8412c,transparent:true,opacity:.22}));
 band.rotation.x=-Math.PI/2;band.position.set(W/2,.035,(SHUT[0]+SHUT[1])/2);if(IC)root.add(band);
-if(IC)fixedBox(W+1.2,.02,.03,W/2,.03,3.0,M(0xe8412c),false);
+const shutLine=IC?fixedBox(W+1.2,.02,.03,W/2,.03,3.0,M(0xe8412c),false):null;
 const pillar=new THREE.Mesh(new THREE.CylinderGeometry(PILLAR.r,PILLAR.r,2.4,40),M(0xe6e2da));pillar.position.set(PILLAR.x,1.2,PILLAR.z);pillar.castShadow=true;if(IC)root.add(pillar);
 const nb=fixedBox(W,2.0,4.8,W/2,0,-1.5-2.4,new THREE.MeshStandardMaterial({color:0x4472c4,transparent:true,opacity:.14}),false);nb.visible=IC;
 function dline(a,b){const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a[0],.05,a[1]),new THREE.Vector3(b[0],.05,b[1])]),new THREE.LineBasicMaterial({color:0xe8412c}));root.add(l)}
@@ -602,6 +639,87 @@ function tog(name,fn,on=true){const b=document.createElement('button');b.textCon
 tog('라벨',v=>showL=v);tog('동선',v=>{showFlow=v;flowObjs.forEach(g=>g.visible=v)});if(IC)tog('인접구역',v=>nb.visible=v);
 const SL=[{t:mm(W),p:[W/2,.3,-.3],c:'dim'},{t:mm(D),p:[-.3,.3,D/2],c:'dim'},...(IC?[{t:'기둥',p:[2.1,2.6,2.85],c:'warn'},{t:'방화셔터 구간(고정물 금지)',p:[-.2,.5,3.0],c:'warn'},{t:'E/S에서 진입',p:[6.2,.5,-3.8],c:'dim'},{t:'인접 구역(도면 파란 블록·확인 필요)',p:[W/2,2.0,-3.9],c:'warn'}]:[])];
 const lbls=SL.map(l=>{const d=document.createElement('div');d.className='lbl '+l.c;d.textContent=l.t;stage.appendChild(d);return{d,v:new THREE.Vector3(...l.p).add(root.position)}});
+
+/* ---- 인쇄: 전·후·좌·우 입면도 ---- */
+const DIR={N:[0,-1],S:[0,1],E:[1,0],W:[-1,0]},KOR={N:'북',S:'남',E:'동',W:'서'},OPP={N:'S',S:'N',E:'W',W:'E'};
+const LEFT={N:'E',E:'S',S:'W',W:'N'}; // 전면에 서서 안쪽을 볼 때 왼손 방향
+function drawView(side,labels,k){ // k: 4면 인쇄처럼 작게 찍힐 때 글자를 키우는 배율
+ const top=side==='TOP',front=$('pr_front').value;
+ const box=new THREE.Box3(new THREE.Vector3(-W/2,0,-D/2),new THREE.Vector3(W/2,IC?2.4:1.8,D/2));
+ objs.forEach(o=>box.expandByObject(o));
+ const R=Math.max(W,D)*2+10,cam=new THREE.OrthographicCamera(-1,1,1,-1,.1,R*3);
+ if(top){const[fx,fz]=DIR[front];cam.up.set(-fx,0,-fz);cam.position.set(0,R,0);cam.lookAt(0,0,0)}
+ else{const[dx,dz]=DIR[side];cam.position.set(dx*R,0,dz*R);cam.lookAt(0,0,0)}
+ cam.updateMatrixWorld();
+ const right=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0),up=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1),fwd=new THREE.Vector3();cam.getWorldDirection(fwd);
+ const range=axis=>{let lo=Infinity,hi=-Infinity;for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z]){const v=axis.dot(new THREE.Vector3(x,y,z));lo=Math.min(lo,v);hi=Math.max(hi,v)}return[lo,hi]};
+ let[u0,u1]=range(right),[v0,v1]=range(up);u0-=.25;u1+=.25;if(top){v0-=.25;v1+=.25}else{v0=-.06;v1+=.1}
+ const scale=Math.min(1800/(u1-u0),(top?1300:900)/(v1-v0)),pw=Math.round((u1-u0)*scale),ph=Math.round((v1-v0)*scale);
+ Object.assign(cam,{left:u0,right:u1,top:v1,bottom:v0});cam.updateProjectionMatrix();
+
+ const hidden=[grid,floor,nb,band,shutLine,selBox,...handles,...fpH,...flowObjs.values()].filter(o=>o&&o.visible&&!(o===floor&&top));
+ hidden.forEach(o=>o.visible=false);const bg=scene.background,ratio=renderer.getPixelRatio();scene.background=new THREE.Color(0xffffff);
+ const flat=new THREE.AmbientLight(0xffffff,1.7);scene.add(flat);sun.visible=false;
+ renderer.setPixelRatio(1);renderer.setSize(pw,ph,false);renderer.render(scene,cam);scene.remove(flat);sun.visible=true;
+ const bandTop=labels&&!top?Math.round(230*k):30,cv=document.createElement('canvas');cv.width=pw+40;cv.height=bandTop+ph+Math.round(100*k);
+ const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(renderer.domElement,20,bandTop);
+ hidden.forEach(o=>o.visible=true);scene.background=bg;renderer.setPixelRatio(ratio);resize();
+
+ const px=p=>[20+(right.dot(p)-u0)*scale,bandTop+(v1-up.dot(p))*scale];
+ // 바닥선과 치수
+ const[su0,su1]=(()=>{let a=Infinity,b=-Infinity;for(const x of [-W/2,W/2])for(const z of [-D/2,D/2]){const v=right.x*x+right.z*z;a=Math.min(a,v);b=Math.max(b,v)}return[a,b]})();
+ const X=v=>20+(v-u0)*scale,baseY=top?bandTop+ph+20:bandTop+v1*scale;
+ g.strokeStyle='#222';g.fillStyle='#222';g.lineWidth=3;if(!top){g.beginPath();g.moveTo(10,baseY);g.lineTo(cv.width-10,baseY);g.stroke()}
+ const dy=bandTop+ph+55;g.lineWidth=2;g.beginPath();g.moveTo(X(su0),dy);g.lineTo(X(su1),dy);[su0,su1].forEach(v=>{g.moveTo(X(v),dy-12);g.lineTo(X(v),dy+12)});g.stroke();
+ g.font='bold '+26*k+'px "Malgun Gothic",sans-serif';g.textAlign='center';g.textBaseline='top';g.fillText(mm(su1-su0),(X(su0)+X(su1))/2,dy+10);
+
+ if(!labels)return cv.toDataURL('image/png');
+ // 이름표: 이 면에서 실제로 보이는 것만
+ const ray2=new THREE.Ray(),done=new Set(),tags=[],hitAt=new THREE.Vector3();
+ const solids=shapes.map(f=>({id:f.id,b:new THREE.Box3().setFromObject(objs.get(f.id))}));if(IC)solids.push({id:-1,b:new THREE.Box3().setFromObject(pillar)});
+ const firstHit=()=>{let best=null,bd=Infinity;solids.forEach(o=>{if(ray2.intersectBox(o.b,hitAt)){const t=hitAt.distanceToSquared(ray2.origin);if(t<bd){bd=t;best=o.id}}});return best};
+ shapes.forEach(f=>{if(done.has(f.id))return;const m=cluster(f),ids=new Set(m.map(q=>q.id));m.forEach(q=>done.add(q.id));
+  const seen=[];m.forEach(q=>{const b=new THREE.Box3().setFromObject(objs.get(q.id)),c=b.getCenter(new THREE.Vector3()),sz=b.getSize(new THREE.Vector3());
+   const half=a=>(Math.abs(a.x)*sz.x+Math.abs(a.y)*sz.y+Math.abs(a.z)*sz.z)/2;
+   for(const a of [-.6,0,.6])for(const h of [-.6,0,.6]){const p=c.clone().addScaledVector(right,a*half(right)).addScaledVector(up,h*half(up));
+    ray2.set(p.clone().addScaledVector(fwd,-R),fwd);if(ids.has(firstHit()))seen.push(p)}});
+  if(!seen.length)return;const avg=seen.reduce((t,p)=>t.add(p),new THREE.Vector3()).divideScalar(seen.length);
+  const near=seen.reduce((a,b)=>a.distanceToSquared(avg)<b.distanceToSquared(avg)?a:b);tags.push({t:f.name,at:px(near)})});
+ g.font='bold '+22*k+'px "Malgun Gothic",sans-serif';g.textBaseline='middle';const placed=[];
+ tags.sort((a,b)=>a.at[0]-b.at[0]).forEach(t=>{const w=g.measureText(t.t).width+16*k,h=32*k;let x=Math.min(cv.width-w/2-4,Math.max(w/2+4,t.at[0])),y=top?t.at[1]:bandTop-22*k;
+  while(placed.some(q=>Math.abs(q.x-x)<(q.w+w)/2+6&&Math.abs(q.y-y)<h+4)){y-=h+6;if(y<h/2){y=top?t.at[1]+h+6:bandTop-22*k;x+=w/2}if(x>cv.width)break}
+  placed.push({x,y,w,t:t.t,at:t.at})});
+ g.lineWidth=1.5;if(!top)placed.forEach(p=>{g.strokeStyle='#666';g.beginPath();g.moveTo(p.x,p.y+16*k);g.lineTo(p.at[0],p.at[1]);g.stroke();g.fillStyle='#222';g.beginPath();g.arc(p.at[0],p.at[1],5,0,7);g.fill()});
+ placed.forEach(p=>{g.fillStyle='#fff';g.strokeStyle='#222';g.fillRect(p.x-p.w/2,p.y-16*k,p.w,32*k);g.strokeRect(p.x-p.w/2,p.y-16*k,p.w,32*k);g.fillStyle='#111';g.fillText(p.t,p.x,p.y+1)});
+ return cv.toDataURL('image/png')}
+
+function buildPages(){
+ const paper=$('pr_paper').value,ori=$('pr_ori').value,per=Number($('pr_per').value),front=$('pr_front').value,labels=$('pr_label').checked,k=per===4?1.6:1;
+ let[pw,ph]=paper==='A3'?[420,297]:[297,210];if(ori==='portrait')[pw,ph]=[ph,pw];
+ $('pagestyle').textContent='@page{size:'+paper+' '+ori+';margin:6mm}';
+ const views=[['전면도',front],['후면도',OPP[front]],['좌측면도',LEFT[front]],['우측면도',OPP[LEFT[front]]]].map(([n,k0])=>({n:n+' ('+KOR[k0]+'쪽에서 본 모습)',src:drawView(k0,labels,k)}));
+ if($('pr_plan').checked)views.push({n:'평면도 (아래쪽이 전면)',src:drawView('TOP',labels,1)});
+ const d=new Date(),today=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+ const head=title=>'<table class="tblock"><tr><th>프로젝트</th><td>'+esc(P.name)+'</td><th>도면</th><td>'+esc(title)+'</td><th>공간</th><td>'+mm(W)+' × '+mm(D)+'</td><th>출력일</th><td>'+today+'</td></tr></table>';
+ const sheets=[],view=v=>'<div class="view"><b>'+v.n+'</b><img src="'+v.src+'" alt=""></div>';
+ const groups=[];if(per===4){groups.push(views.slice(0,4));views.slice(4).forEach(v=>groups.push([v]))}else views.forEach(v=>groups.push([v]));
+ groups.forEach(grp=>{const cols=grp.length===4&&ori==='landscape'?2:1,rows=Math.ceil(grp.length/cols);
+  sheets.push(head(grp.length>1?'4면도':grp[0].n.split(' (')[0])+'<div class="views" style="grid-template-columns:repeat('+cols+',minmax(0,1fr));grid-template-rows:repeat('+rows+',minmax(0,1fr))">'+grp.map(view).join('')+'</div>')});
+ if($('pr_list').checked){const size=o=>[o.w,o.d,o.h].map(v=>Math.round(v*1000).toLocaleString('ko-KR')).join(' × ');
+  const rows=[...new Set(shapes.map(f=>f.name))].map((name,i)=>{const same=shapes.filter(f=>f.name===name),f=same[0];return '<tr><td>'+(i+1)+'</td><td>'+esc(name)+'</td><td>'+size(f.pack?f.unit:f)+'</td><td>'+(f.pack?f.cols+'칸 · '+f.levels.join('/')+'단':'-')+'</td></tr>'});
+  const n=ori==='portrait'?(paper==='A3'?48:32):(paper==='A3'?32:21);
+  for(let i=0;i<rows.length;i+=n)sheets.push(head('품목표')+'<table><tr><th style="width:40px">No</th><th>품목</th><th>낱개 규격 (가로 × 깊이 × 높이 mm)</th><th>진열</th></tr>'+rows.slice(i,i+n).join('')+'</table>')}
+ $('pages').innerHTML=sheets.map(h=>'<div class="sheet" style="width:'+(pw-14)+'mm;height:'+(ph-14)+'mm">'+h+'</div>').join('');
+ $('pages').style.zoom=Math.min(1,(innerWidth-48)/((pw-14)*96/25.4))}
+
+const openPrint=()=>{if(drawMode)endDraw();$('printview').style.display='block';buildPages()};
+const closePrint=()=>{$('printview').style.display='none';$('pages').innerHTML=''};
+['pr_paper','pr_ori','pr_per','pr_front','pr_label','pr_plan','pr_list'].forEach(id=>$(id).onchange=buildPages);
+$('pr_go').onclick=()=>window.print();$('pr_close').onclick=closePrint;
+{const b=document.createElement('button');b.textContent='🖨 인쇄';b.id='printBtn';b.onclick=openPrint;bar.appendChild(b)}
+// 미리보기가 열려 있을 때는 화면 단축키(삭제·방향키)가 도면에 적용되지 않게 막는다
+addEventListener('keydown',e=>{if($('printview').style.display!=='block')return;if(e.key==='Escape')closePrint();if(!((e.ctrlKey||e.metaKey)&&e.code==='KeyP'))e.stopImmediatePropagation()},true);
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.code==='KeyP'&&$('printview').style.display!=='block'){e.preventDefault();openPrint()}});
 
 /* ---- 루프 ---- */
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.zoom=Math.min(1,w/h/1.1);camera.updateProjectionMatrix()}
